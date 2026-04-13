@@ -1,6 +1,7 @@
 require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
+const path = require('path');
 
 const { ensureInit } = require('./db');
 
@@ -8,7 +9,7 @@ const app = express();
 const PORT = process.env.PORT || 3001;
 
 app.use(cors({
-  origin: ['http://localhost:5173', 'http://localhost:3000'],
+  origin: process.env.NODE_ENV === 'production' ? true : ['http://localhost:5173', 'http://localhost:3000'],
   credentials: true,
 }));
 app.use(express.json());
@@ -21,7 +22,12 @@ if (process.env.NODE_ENV !== 'production') {
   });
 }
 
-// Initialize DB then mount routes
+const FRONTEND_DIST = path.join(__dirname, '..', 'frontend', 'dist');
+
+if (process.env.NODE_ENV === 'production') {
+  app.use(express.static(FRONTEND_DIST));
+}
+
 ensureInit().then(() => {
   const authRoutes = require('./routes/auth');
   const classRoutes = require('./routes/classes');
@@ -39,13 +45,19 @@ ensureInit().then(() => {
 
   app.get('/api/health', (req, res) => res.json({ status: 'ok', timestamp: new Date().toISOString() }));
 
+  if (process.env.NODE_ENV === 'production') {
+    app.get('*', (req, res) => {
+      res.sendFile(path.join(FRONTEND_DIST, 'index.html'));
+    });
+  }
+
   app.use((err, req, res, next) => {
     console.error('Error:', err.message);
     res.status(500).json({ error: '服务器内部错误' });
   });
 
   app.listen(PORT, () => {
-    console.log(`\n🚀 ClassPet API running at http://localhost:${PORT}`);
+    console.log(`\n🚀 ClassPet running at http://localhost:${PORT}`);
     console.log(`📊 Environment: ${process.env.NODE_ENV || 'development'}\n`);
   });
 }).catch(err => {
